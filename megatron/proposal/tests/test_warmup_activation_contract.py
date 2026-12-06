@@ -7,6 +7,10 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from megatron.proposal.config import checkpoint_warmup_iters_from_args
+from megatron.proposal.cutoff.adaptive_controller import (
+    AdaptiveCutoffConfig,
+    AdaptiveCutoffController,
+)
 
 
 _ROOT = Path(__file__).resolve().parents[2]
@@ -201,6 +205,29 @@ def test_cutoff_cold_start_is_activation_relative() -> None:
     assert "cold_start_first_step + cold_start_hist_iters" in cutoff
 
 
+def test_recovery_cutoff_bootstrap_discards_previous_feedback_history() -> None:
+    cutoff = AdaptiveCutoffController(AdaptiveCutoffConfig(min_observations=1))
+    cutoff.observe(step=8, tau=2.0, selected_ratio=0.04, exact=False)
+    cutoff.remember_measured_alpha_estimate(tau_star=2.0, alpha=1.0, step=8)
+    cutoff.reset_after_recovery()
+    assert not cutoff.observations
+    assert cutoff.predicted_tau_star() is None
+    assert not cutoff.tau_star_step_rows and not cutoff.tau_error_gains
+    assert cutoff.decide(step=9).reason == "insufficient_window"
+
+    select = _source(
+        "proposal/cutoff/cutoff_orchestrator.py",
+        "_find_selection_cutoff_for_current_iter",
+        "CutoffOrchestrationMixin",
+    )
+    assert select.index("_consume_direct_emission_feedback(") < select.index("reset_after_recovery()")
+    assert "self._cutoff_recovery_bootstrap_pending = False" in select
+    assert "use_cold_start_hist = recovery_bootstrap or" in select
+    for entry in ("proposal_recover", "_simulate_fault_impl"):
+        recover = _source("proposal/controller.py", entry)
+        assert recover.index("diag = recover(") < recover.index("rebootstrap_cutoff_after_recovery()")
+
+
 def test_adam_source_cache_retries_until_optimizer_state_exists() -> None:
     fn = _function(
         "proposal/storage/fc_manager.py",
@@ -246,5 +273,6 @@ if __name__ == "__main__":
     test_activation_uses_existing_exact_baseline_paths()
     test_activation_runs_baselines_once_at_exact_boundary()
     test_cutoff_cold_start_is_activation_relative()
+    test_recovery_cutoff_bootstrap_discards_previous_feedback_history()
     test_adam_source_cache_retries_until_optimizer_state_exists()
     print("warmup activation contract: PASS")

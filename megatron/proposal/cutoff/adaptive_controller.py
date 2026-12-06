@@ -293,6 +293,11 @@ class AdaptiveCutoffController:
         self.tau_star_step_rows.clear()
         self.tau_error_gains.clear()
 
+    def reset_after_recovery(self) -> None:
+        """Do not extrapolate the pre-recovery score distribution."""
+        self._observations.clear()
+        self.forget_tau_model()
+
     def recent_measured_alpha_gain(self) -> Optional[float]:
         alphas = [
             float(a)

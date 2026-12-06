@@ -28,6 +28,7 @@ dataset/
 
 # Local experiment outputs and checkpoints.
 /results/
+/run-logs/mixtral-4x1/
 
 # Editor / OS
 .DS_Store

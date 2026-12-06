@@ -398,7 +398,9 @@ if [ "${NO_MEGATRON_CKPT:-0}" != "1" ]; then
     fi
 fi
 
-run_cmd="deepspeed ${DEEPSPEED_LAUNCH_ARGS:-} ${DIR}/../../pretrain_gpt.py ${megatron_options} ${data_options} ${deepspeed_options} ${EXTRA_DEEPSPEED_OPTIONS:-} &> ${OUTPUT_BASEPATH}/log/${NAME}_${host}_${current_time}.log"
+train_log_file=${SAMOE_TRAIN_LOG_FILE:-"${OUTPUT_BASEPATH}/log/${NAME}_${host}_${current_time}.log"}
+printf -v quoted_train_log '%q' "$train_log_file"
+run_cmd="deepspeed ${DEEPSPEED_LAUNCH_ARGS:-} ${DIR}/../../pretrain_gpt.py ${megatron_options} ${data_options} ${deepspeed_options} ${EXTRA_DEEPSPEED_OPTIONS:-} &> ${quoted_train_log}"
 echo ${run_cmd}
 eval ${run_cmd}
 set +x

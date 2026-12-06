@@ -124,6 +124,10 @@ class CutoffOrchestrationMixin:
             return float(current)
         return 1.0
 
+    def rebootstrap_cutoff_after_recovery(self) -> None:
+        """Schedule one global histogram at the next selection after replay."""
+        self._cutoff_recovery_bootstrap_pending = True
+
     def _cold_start_candidate_ladder(
         self,
         *,
@@ -1090,6 +1094,12 @@ class CutoffOrchestrationMixin:
             world_size=int(world),
             process_group=cpu_pg,
         )
+        recovery_bootstrap = bool(getattr(self, "_cutoff_recovery_bootstrap_pending", False))
+        if recovery_bootstrap:
+            # The previous commit's feedback can still be pending at recovery.
+            # Record it first, then discard the stale pre-replay tau history.
+            self._cutoff_recovery_bootstrap_pending = False
+            self._adaptive_cutoff.reset_after_recovery()
         t_after_feedback = time.perf_counter() if profile else 0.0
         random_mode = bool(self.selection_mode == "random")
         random_salt = (
@@ -1124,7 +1134,7 @@ class CutoffOrchestrationMixin:
             <= int(global_step)
             < cold_start_first_step + cold_start_hist_iters
         )
-        use_cold_start_hist = (
+        use_cold_start_hist = recovery_bootstrap or (
             bool(getattr(cutoff_decision, "use_exact", False))
             and bool(initial_cold_start)
         )

@@ -2021,6 +2021,8 @@ def proposal_recover(model, optimizer, t_fault: int) -> Optional[Dict[str, Any]]
             _proposal_drain_cuda("proposal_recover_post")
     _proposal_cpu_barrier("proposal_recover")
     _t_rec1 = _time.perf_counter()
+    if get_controller()._lossy_cp is not None:
+        get_controller()._lossy_cp.rebootstrap_cutoff_after_recovery()
     # H_g is GPU-only; the next FD refresh will repopulate it. No disk
     # restore step.
     _t_rec2 = _time.perf_counter()
@@ -2116,10 +2118,9 @@ def _simulate_fault_impl(
     existing checkpoint files via ``proposal_recover``, and
     returns diagnostic info (recovery time, diag, pre/post loss).
 
-    Training caller is expected to resume from the recovered state. We do
-    NOT reset the FCManager or lossy checkpoint pipeline — those stateful objects keep
-    running as if no fault occurred (correct: the CP they wrote is what we
-    just reloaded, so their bookkeeping is already consistent).
+    Training resumes from the recovered state. Checkpoint bookkeeping stays
+    intact, but the live score distribution has changed, so the next
+    selection must rebootstrap the cutoff rather than extrapolate old taus.
     """
     import time
     import json
@@ -2212,6 +2213,8 @@ def _simulate_fault_impl(
         finally:
             _proposal_drain_cuda("fault_post_recover")
     _proposal_cpu_barrier("fault_post_recover")
+    if get_controller()._lossy_cp is not None:
+        get_controller()._lossy_cp.rebootstrap_cutoff_after_recovery()
     # H_g is GPU-only; next FD refresh repopulates it.
     recover_s = time.perf_counter() - t0
 
